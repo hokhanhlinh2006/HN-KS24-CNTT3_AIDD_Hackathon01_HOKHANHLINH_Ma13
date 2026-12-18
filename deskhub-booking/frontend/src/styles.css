@@ -39,6 +39,12 @@ button {
   font-weight: 600;
 }
 button.secondary { background: #475569; margin-right: 4px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.highlight { border-color: #0f766e; background: #f0fdfa; }
+.sub { font-size: 12px; color: #64748b; }
+.actions-cell { display: flex; flex-wrap: wrap; gap: 4px; }
+.actions-cell button { padding: 5px 8px; font-size: 12px; }
+.total-row { background: #f8fafc; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
 th { background: #f1f5f9; }

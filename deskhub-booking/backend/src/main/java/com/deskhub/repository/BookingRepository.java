@@ -9,4 +9,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   List<Booking> findAllByOrderByIdAsc();
 
   List<Booking> findByZoneIdAndStatusIn(Long zoneId, List<BookingStatus> statuses);
+
+  List<Booking> findByCustomerNameAndStatusIn(String customerName, List<BookingStatus> statuses);
+
+  List<Booking> findByStatus(BookingStatus status);
 }
