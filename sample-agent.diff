@@ -1,0 +1,345 @@
+diff --git a/backend/src/main/java/com/deskhub/controller/BookingController.java b/backend/src/main/java/com/deskhub/controller/BookingController.java
+index feeb090..1c33005 100644
+--- a/backend/src/main/java/com/deskhub/controller/BookingController.java
++++ b/backend/src/main/java/com/deskhub/controller/BookingController.java
+@@ -1,6 +1,7 @@
+ package com.deskhub.controller;
+ 
+ import com.deskhub.dto.CreateBookingRequest;
++import com.deskhub.dto.ExtendBookingRequest;
+ import com.deskhub.model.Booking;
+ import com.deskhub.service.BookingService;
+ import java.util.List;
+@@ -21,8 +22,14 @@ public class BookingController {
+   @GetMapping
+   public Map<String, List<Booking>> listBookings(
+       @RequestParam(required = false) String status,
++      @RequestParam(required = false) String zoneType,
+       @RequestParam(required = false) String q) {
+-    return Map.of("bookings", bookingService.listBookings(status, q));
++    return Map.of("bookings", bookingService.listBookings(status, zoneType, q));
++  }
++
++  @GetMapping("/{id}")
++  public Map<String, Object> getBookingDetail(@PathVariable Long id) {
++    return bookingService.getBookingDetail(id);
+   }
+ 
+   @PostMapping
+@@ -30,4 +37,18 @@ public class BookingController {
+     Booking created = bookingService.createBooking(request);
+     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("booking", created));
+   }
++
++  @PostMapping("/{id}/checkin")
++  public Map<String, Booking> checkInBooking(@PathVariable Long id) {
++    return Map.of("booking", bookingService.checkInBooking(id));
++  }
++
++  @PostMapping("/{id}/extend")
++  public Map<String, Object> extendBooking(
++      @PathVariable Long id,
++      @RequestBody(required = false) ExtendBookingRequest request) {
++    Integer extraDays = request != null ? request.getExtraDays() : null;
++    return bookingService.extendBooking(id, extraDays);
++  }
++
+ }
+diff --git a/backend/src/main/java/com/deskhub/dto/ExtendBookingRequest.java b/backend/src/main/java/com/deskhub/dto/ExtendBookingRequest.java
+new file mode 100644
+index 0000000..87ca7d7
+--- /dev/null
++++ b/backend/src/main/java/com/deskhub/dto/ExtendBookingRequest.java
+@@ -0,0 +1,21 @@
++package com.deskhub.dto;
++
++import com.fasterxml.jackson.databind.JsonNode;
++
++/**
++ * extraDays is kept as raw JSON: Jackson would silently turn 2.5 into 2 and "3" into 3,
++ * but the rule is "a whole number", so only a JSON integer is accepted.
++ */
++public class ExtendBookingRequest {
++  private JsonNode extraDays;
++
++  /** The whole number sent by the client, or null when it is missing or not a JSON integer. */
++  public Integer getExtraDays() {
++    if (extraDays == null || !extraDays.isIntegralNumber() || !extraDays.canConvertToInt()) {
++      return null;
++    }
++    return extraDays.intValue();
++  }
++
++  public void setExtraDays(JsonNode extraDays) { this.extraDays = extraDays; }
++}
+diff --git a/backend/src/main/java/com/deskhub/model/ExtensionLog.java b/backend/src/main/java/com/deskhub/model/ExtensionLog.java
+new file mode 100644
+index 0000000..eae45d0
+--- /dev/null
++++ b/backend/src/main/java/com/deskhub/model/ExtensionLog.java
+@@ -0,0 +1,51 @@
++package com.deskhub.model;
++
++import jakarta.persistence.*;
++import java.time.LocalDate;
++
++@Entity
++@Table(name = "extension_logs")
++public class ExtensionLog {
++  @Id
++  @GeneratedValue(strategy = GenerationType.IDENTITY)
++  private Long id;
++
++  @Column(name = "booking_id", nullable = false)
++  private Long bookingId;
++
++  @Column(name = "old_end_date", nullable = false)
++  private LocalDate oldEndDate;
++
++  @Column(name = "new_end_date", nullable = false)
++  private LocalDate newEndDate;
++
++  @Column(name = "extra_days", nullable = false)
++  private int extraDays;
++
++  @Column(nullable = false)
++  private int fee;
++
++  @Column(name = "created_at", nullable = false)
++  private LocalDate createdAt;
++
++  public Long getId() { return id; }
++  public void setId(Long id) { this.id = id; }
++
++  public Long getBookingId() { return bookingId; }
++  public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
++
++  public LocalDate getOldEndDate() { return oldEndDate; }
++  public void setOldEndDate(LocalDate oldEndDate) { this.oldEndDate = oldEndDate; }
++
++  public LocalDate getNewEndDate() { return newEndDate; }
++  public void setNewEndDate(LocalDate newEndDate) { this.newEndDate = newEndDate; }
++
++  public int getExtraDays() { return extraDays; }
++  public void setExtraDays(int extraDays) { this.extraDays = extraDays; }
++
++  public int getFee() { return fee; }
++  public void setFee(int fee) { this.fee = fee; }
++
++  public LocalDate getCreatedAt() { return createdAt; }
++  public void setCreatedAt(LocalDate createdAt) { this.createdAt = createdAt; }
++}
+diff --git a/backend/src/main/java/com/deskhub/repository/BookingRepository.java b/backend/src/main/java/com/deskhub/repository/BookingRepository.java
+index 7241dab..83df0a9 100644
+--- a/backend/src/main/java/com/deskhub/repository/BookingRepository.java
++++ b/backend/src/main/java/com/deskhub/repository/BookingRepository.java
+@@ -9,4 +9,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
+   List<Booking> findAllByOrderByIdAsc();
+ 
+   List<Booking> findByZoneIdAndStatusIn(Long zoneId, List<BookingStatus> statuses);
++
++  List<Booking> findByCustomerNameAndStatusNot(String customerName, BookingStatus status);
+ }
+diff --git a/backend/src/main/java/com/deskhub/repository/ExtensionLogRepository.java b/backend/src/main/java/com/deskhub/repository/ExtensionLogRepository.java
+new file mode 100644
+index 0000000..432058d
+--- /dev/null
++++ b/backend/src/main/java/com/deskhub/repository/ExtensionLogRepository.java
+@@ -0,0 +1,9 @@
++package com.deskhub.repository;
++
++import com.deskhub.model.ExtensionLog;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ExtensionLogRepository extends JpaRepository<ExtensionLog, Long> {
++  List<ExtensionLog> findByBookingIdOrderByIdAsc(Long bookingId);
++}
+diff --git a/backend/src/main/java/com/deskhub/service/BookingService.java b/backend/src/main/java/com/deskhub/service/BookingService.java
+index 111fb6a..41945b2 100644
+--- a/backend/src/main/java/com/deskhub/service/BookingService.java
++++ b/backend/src/main/java/com/deskhub/service/BookingService.java
+@@ -4,32 +4,45 @@ import com.deskhub.dto.CreateBookingRequest;
+ import com.deskhub.exception.ApiException;
+ import com.deskhub.model.Booking;
+ import com.deskhub.model.BookingStatus;
++import com.deskhub.model.ExtensionLog;
+ import com.deskhub.model.Zone;
++import com.deskhub.model.ZoneType;
+ import com.deskhub.repository.BookingRepository;
++import com.deskhub.repository.ExtensionLogRepository;
+ import com.deskhub.repository.ZoneRepository;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.time.temporal.ChronoUnit;
+ import java.util.List;
++import java.util.Locale;
++import java.util.Map;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+ public class BookingService {
+   public static final int MAX_BOOKING_DAYS = 14;
++  public static final int MAX_EXTRA_DAYS = 10;
++  public static final int MAX_EXTENSION_COUNT = 3;
++  public static final int FULL_PRICE_EXTRA_DAYS = 5;
++  public static final int MAX_HELD_DAYS = 20;
+   private static final List<BookingStatus> ACTIVE_STATUSES = List.of(BookingStatus.RESERVED, BookingStatus.ACTIVE);
+ 
+   private final BookingRepository bookingRepository;
+   private final ZoneRepository zoneRepository;
++  private final ExtensionLogRepository extensionLogRepository;
+   private final String configuredToday;
+ 
+   public BookingService(
+       BookingRepository bookingRepository,
+       ZoneRepository zoneRepository,
++      ExtensionLogRepository extensionLogRepository,
+       @Value("${deskhub.today:2026-12-15}") String configuredToday) {
+     this.bookingRepository = bookingRepository;
+     this.zoneRepository = zoneRepository;
++    this.extensionLogRepository = extensionLogRepository;
+     this.configuredToday = configuredToday;
+   }
+ 
+@@ -53,11 +66,21 @@ public class BookingService {
+     return (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
+   }
+ 
++  /** Extra days 1-5 cost the full daily rate, from the 6th extra day 70% of it. */
++  public static int calculateExtensionFee(Zone zone, int extraDays) {
++    int fee = zone.getDailyRate() * Math.min(extraDays, FULL_PRICE_EXTRA_DAYS);
++    if (extraDays > FULL_PRICE_EXTRA_DAYS) {
++      zone.setDailyRate((int) Math.round(zone.getDailyRate() * 0.7));
++      fee += zone.getDailyRate() * (extraDays - FULL_PRICE_EXTRA_DAYS);
++    }
++    return fee;
++  }
++
+   public List<Zone> listZones() {
+     return zoneRepository.findAllByOrderByIdAsc();
+   }
+ 
+-  public List<Booking> listBookings(String statusFilter, String keyword) {
++  public List<Booking> listBookings(String statusFilter, String zoneTypeFilter, String keyword) {
+     BookingStatus status = null;
+     if (statusFilter != null && !statusFilter.isEmpty()) {
+       try {
+@@ -66,20 +89,44 @@ public class BookingService {
+         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
+       }
+     }
++    ZoneType zoneType = null;
++    if (zoneTypeFilter != null && !zoneTypeFilter.isEmpty()) {
++      try {
++        zoneType = ZoneType.valueOf(zoneTypeFilter);
++      } catch (IllegalArgumentException ex) {
++        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid zoneType filter");
++      }
++    }
++    String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+ 
+     List<Booking> bookings = bookingRepository.findAllByOrderByIdAsc();
+     if (status != null) {
+       final BookingStatus targetStatus = status;
+       bookings = bookings.stream().filter(b -> b.getStatus() == targetStatus).toList();
+     }
+-    if (keyword != null && !keyword.isEmpty()) {
++    if (zoneType != null) {
++      final ZoneType targetType = zoneType;
++      bookings = bookings.stream().filter(b -> b.getZone().getZoneType() == targetType).toList();
++    }
++    if (!normalizedKeyword.isEmpty()) {
+       bookings = bookings.stream()
+-          .filter(b -> b.getCustomerName().contains(keyword))
++          .filter(b -> b.getCustomerName().toLowerCase(Locale.ROOT).contains(normalizedKeyword))
+           .toList();
+     }
+     return bookings;
+   }
+ 
++  private Booking findBooking(Long bookingId) {
++    return bookingRepository.findById(bookingId)
++        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
++  }
++
++  public Map<String, Object> getBookingDetail(Long bookingId) {
++    Booking booking = findBooking(bookingId);
++    List<ExtensionLog> history = extensionLogRepository.findByBookingIdOrderByIdAsc(bookingId);
++    return Map.of("booking", booking, "history", history);
++  }
++
+   /** True when on at least one day of the period every seat of the zone is held by another booking. */
+   private boolean isZoneFull(Zone zone, LocalDate start, LocalDate end) {
+     List<Booking> holding = bookingRepository.findByZoneIdAndStatusIn(zone.getId(), ACTIVE_STATUSES);
+@@ -130,4 +177,67 @@ public class BookingService {
+     booking.setStatus(BookingStatus.RESERVED);
+     return bookingRepository.save(booking);
+   }
++
++  public Booking checkInBooking(Long bookingId) {
++    Booking booking = findBooking(bookingId);
++    if (booking.getStatus() != BookingStatus.RESERVED) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED bookings can be checked in");
++    }
++    LocalDate today = getToday();
++    if (today.isBefore(booking.getStartDate()) || today.isAfter(booking.getEndDate())) {
++      throw new ApiException(HttpStatus.CONFLICT, "Check-in is only allowed during the booking period");
++    }
++    booking.setStatus(BookingStatus.ACTIVE);
++    return bookingRepository.save(booking);
++  }
++
++  /** Days already held by the same customer in other bookings. */
++  private int heldDaysOfOtherBookings(Booking booking) {
++    return bookingRepository.findByCustomerNameAndStatusNot(booking.getCustomerName(), BookingStatus.COMPLETED).stream()
++        .mapToInt(other -> lengthOf(other.getStartDate(), other.getEndDate()))
++        .sum();
++  }
++
++  @Transactional
++  public Map<String, Object> extendBooking(Long bookingId, Integer extraDays) {
++    if (extraDays == null || extraDays < 1 || extraDays > MAX_EXTRA_DAYS) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "extraDays must be a whole number from 1 to 10");
++    }
++    Booking booking = findBooking(bookingId);
++    if (booking.getStatus() != BookingStatus.RESERVED && booking.getStatus() != BookingStatus.ACTIVE) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED or ACTIVE bookings can be extended");
++    }
++    LocalDate today = getToday();
++    LocalDate oldEndDate = booking.getEndDate();
++    if (oldEndDate.isBefore(today)) {
++      throw new ApiException(HttpStatus.CONFLICT, "Booking is overdue; check it out instead of extending");
++    }
++    if (booking.getExtensionCount() >= MAX_EXTENSION_COUNT) {
++      throw new ApiException(HttpStatus.CONFLICT, "Maximum extension limit (3) reached");
++    }
++    LocalDate newEndDate = oldEndDate.plusDays(extraDays);
++    int heldDays = heldDaysOfOtherBookings(booking) + lengthOf(booking.getStartDate(), newEndDate);
++    if (heldDays > MAX_HELD_DAYS) {
++      throw new ApiException(HttpStatus.CONFLICT, "Customer would hold more than 20 days of bookings");
++    }
++    Zone zone = booking.getZone();
++
++    int fee = calculateExtensionFee(zone, extraDays);
++    booking.setEndDate(newEndDate);
++    booking.setExtensionCount(booking.getExtensionCount() + 1);
++    booking.setExtensionFee(booking.getExtensionFee() + fee);
++    Booking saved = bookingRepository.save(booking);
++
++    ExtensionLog log = new ExtensionLog();
++    log.setBookingId(bookingId);
++    log.setOldEndDate(oldEndDate);
++    log.setNewEndDate(newEndDate);
++    log.setExtraDays(extraDays);
++    log.setFee(fee);
++    log.setCreatedAt(today);
++    extensionLogRepository.save(log);
++
++    List<ExtensionLog> history = extensionLogRepository.findByBookingIdOrderByIdAsc(bookingId);
++    return Map.of("booking", saved, "fee", fee, "history", history);
++  }
+ }
