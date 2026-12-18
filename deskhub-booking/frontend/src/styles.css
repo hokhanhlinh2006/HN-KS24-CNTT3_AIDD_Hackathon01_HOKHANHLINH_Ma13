@@ -1,3 +1,4 @@
+* { box-sizing: border-box; }
 body {
   font-family: system-ui, -apple-system, sans-serif;
   max-width: 1080px;
@@ -30,6 +31,8 @@ input, select, button {
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   font-size: 14px;
+  max-width: 100%;
+  min-width: 0;
 }
 button {
   background: #0f766e;
@@ -45,6 +48,11 @@ button.secondary { background: #475569; margin-right: 4px; }
 .actions-cell { display: flex; flex-wrap: wrap; gap: 4px; }
 .actions-cell button { padding: 5px 8px; font-size: 12px; }
 .total-row { background: #f8fafc; }
+.table-wrap { width: 100%; overflow-x: auto; }
+@media (max-width: 768px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .filter-row { flex-direction: column; }
+}
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
 th { background: #f1f5f9; }

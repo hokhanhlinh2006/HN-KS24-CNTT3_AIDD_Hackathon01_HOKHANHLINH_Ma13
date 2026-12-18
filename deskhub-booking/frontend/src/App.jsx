@@ -64,7 +64,10 @@ export default function App() {
   }
 
   useEffect(() => {
-    refreshList();
+    refreshList(filters);
+  }, [filters]);
+
+  useEffect(() => {
     fetchZones()
       .then((data) => setZones(data.zones))
       .catch((err) => setBanner({ type: "err", text: err.message }));
@@ -83,9 +86,7 @@ export default function App() {
   }
 
   function changeFilter(field, value) {
-    const next = { ...filters, [field]: value };
-    setFilters(next);
-    refreshList(next);
+    setFilters((prev) => ({ ...prev, [field]: value }));
   }
 
   async function handleCheckIn(booking) {
@@ -319,22 +320,30 @@ export default function App() {
           </select>
           <input placeholder="Tìm tên khách" value={filters.q} onChange={(e) => changeFilter("q", e.target.value)} />
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Khu</th>
-              <th>Khách</th>
-              <th>Thời gian</th>
-              <th>Tiền thuê</th>
-              <th>Cọc / Thanh toán</th>
-              <th>Gia hạn</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.map((booking) => (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Khu</th>
+                <th>Khách</th>
+                <th>Thời gian</th>
+                <th>Tiền thuê</th>
+                <th>Cọc / Thanh toán</th>
+                <th>Gia hạn</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings.length === 0 ? (
+                <tr>
+                  <td colSpan="9" style={{ textAlign: "center", color: "#64748b" }}>
+                    Không tìm thấy đơn nào phù hợp.
+                  </td>
+                </tr>
+              ) : (
+                bookings.map((booking) => (
               <tr key={booking.id}>
                 <td>{booking.id}</td>
                 <td>
@@ -388,9 +397,11 @@ export default function App() {
                   </button>
                 </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="card">

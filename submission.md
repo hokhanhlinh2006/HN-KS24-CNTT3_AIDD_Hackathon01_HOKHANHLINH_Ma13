@@ -177,3 +177,22 @@ dist/assets/index-CRaa38E5.js   153.12 kB │ gzip: 48.89 kB
 
 Nhận xét: Không có tệp nào bị sửa ngoài phạm vi; `sample-agent.diff`, `.env` và `DESKHUB_TODAY=2026-12-15` được giữ nguyên vẹn, các thư mục build/node_modules/.env không bị commit.
 ```
+
+---
+
+## 7. Kiểm thử giao diện thực tế bằng trình duyệt (Playwright E2E QA)
+
+- **Công cụ**: Playwright (`@playwright/test`, Chromium Headless) chạy trên `http://localhost:5173` kết nối Backend Spring Boot + MySQL thật (`init.sql`, `DESKHUB_TODAY=2026-12-15`).
+- **Kết quả chạy**: `1 passed (6.5s)` (0 FAIL, 0 BLOCKED, 0 JS `pageerror`).
+- **Các nhóm đã kiểm chứng trên trình duyệt**:
+  - **A. Quản lý đơn & Bộ lọc**: Danh sách 22 đơn, tìm kiếm `bui` và `  bui  `, lọc `status`, lọc `zoneType` (`OPEN`, `QUIET`, `PRIVATE`), kết hợp 3 bộ lọc, trạng thái rỗng (`Không tìm thấy đơn nào phù hợp.`).
+  - **B. Check-in**: Đơn ngoài kỳ thuê (#2) báo lỗi `Check-in is only allowed during the booking period`; đơn hợp lệ (#1) chuyển `Đang ngồi`.
+  - **C. Gia hạn & Lịch sử**: Gia hạn 5 ngày (#8, `750.000 VND`), 6 ngày (#10, `570.000 VND`), vượt hạn mức 20 ngày (#1), lần thứ 4 (#9), khu hết chỗ (#3), tải lại trang (`page.reload()`) lịch sử gia hạn #8 vẫn hiển thị đầy đủ từ MySQL.
+  - **D. Trả chỗ**: Trả thẻ (#5, hoàn cọc `100.000 VND`), mất thẻ & quá hạn chạm trần 3 ngày (#6, thu thêm `240.000 VND`), đơn `COMPLETED` ẩn nút Check-in/Gia hạn.
+  - **E. Báo cáo tháng**: Tháng `2026-11` (`OPEN` 1.340.000, `QUIET` 750.000, `PRIVATE` 2.100.000, tổng `4.190.000 VND`), tháng trống `2026-01`, tháng sai `2026-13` báo lỗi.
+  - **Đối chiếu 3 nơi (UI ↔ API ↔ MySQL)**: Khớp 100% trên các đơn #5, #6, #8, #10.
+  - **Responsive**: Không tràn ngang (`scrollWidth <= innerWidth`) trên Desktop `1440x900`, Tablet `768x1024`, Mobile `390x844`.
+- **Lỗi phát hiện & đã sửa trong quá trình QA trình duyệt**:
+  1. `App.jsx`: State `filters` bị stale closure khi đổi nhiều bộ lọc liên tiếp nhanh -> sửa sang `setFilters(prev => ...)` + `useEffect(..., [filters])` và thêm hiển thị trạng thái rỗng.
+  2. `styles.css`: Tràn ngang (`416px > 390px`) trên Mobile `390x844` -> thêm `box-sizing: border-box`, `.table-wrap { overflow-x: auto }`, `max-width: 100%; min-width: 0` và `@media (max-width: 768px)`.
+- **Bằng chứng**: Lưu tại `test-results/screenshots/` (8 ảnh chụp), `test-results/reports/` (JSON + HTML report) và `test-results/playwright/deskhub.spec.js`.
