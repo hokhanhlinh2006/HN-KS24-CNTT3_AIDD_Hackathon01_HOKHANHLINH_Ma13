@@ -3,7 +3,7 @@
 - **Mã đề:** 13
 - **Họ và tên:** Ho Khanh Linh
 - **Lớp:** HN-KS24-CNTT3
-- **Link repository GitHub:** https://github.com/hokhanhlinh2006/HN-KS24-CNTT3_AIDD_Hackathon01_HOKHANHLINH
+- **Link repository GitHub:** https://github.com/hokhanhlinh2006/HN-KS24-CNTT3_AIDD_Hackathon01_HOKHANHLINH_Ma13
 - **Hệ điều hành:** macOS
 - **Phiên bản Java, Node.js:** Java 17.0.2, Node.js v24.5.0
 
